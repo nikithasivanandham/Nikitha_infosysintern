@@ -1,0 +1,34 @@
+import React, {useState, useRef} from 'react';
+import {apiClient} from '../services/flightApi';
+const val = x => x == null || x === '' ? 'â€”' : String(x);
+const time = x => x && !Number.isNaN(Date.parse(x)) ? new Date(x).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}) : 'â€”';
+export default function AirportBoard({airport}) {
+  const [board,setBoard]=useState(null), [runways,setRunways]=useState(null), [error,setError]=useState(''), [busy,setBusy]=useState(false), [tab,setTab]=useState('arrival');
+  const lock=useRef(false);
+  async function load(kind){
+    if(lock.current)return; lock.current=true; setBusy(true); setError('');
+    if(kind==='board')setBoard(null); else setRunways(null);
+    try {const {data}=await apiClient.get('/api/airport-board/DEL'+(kind==='runways'?'/runways':'')); if(kind==='board')setBoard(data);else setRunways(data);}
+    catch(e){setError(typeof e.response?.data?.detail==='string'?e.response.data.detail:'Request failed. No automatic retry.');}
+    finally{lock.current=false;setBusy(false);}
+  }
+  if(!['DEL','VIDP'].includes(airport))return <p>Airport board currently supports DEL only.</p>;
+  const rows=(board?.rows||[]).filter(r=>r.direction===tab);
+  const gateRows=(board?.rows||[]).filter(r=>r.operational_data?.[r.direction+'_gate']);
+  const btn='rounded bg-slate-800 px-3 py-2 disabled:opacity-40';
+  return <section className="rounded-xl border border-slate-700 bg-slate-900 p-4 space-y-4 text-slate-100">
+    <h2 className="text-xl font-bold">DEL airport operations board</h2>
+    <p className="text-xs text-slate-400">Manual snapshots only. Flight board uses up to two Cirium requests per refresh in live mode. Not an operational clearance system.</p>
+    <div className="flex flex-wrap gap-2"><button disabled={busy} className={btn} onClick={()=>load('board')}>Refresh arrivals, departures & gates</button><button disabled={busy} className={btn} onClick={()=>load('runways')}>Read local runway reports</button></div>
+    {busy&&<p>Loadingâ€¦</p>}{error&&<p className="text-rose-300">{error}</p>}
+    {board&&<><p>Mode: {board.data_mode} Â· {board.rows.length} directional reports Â· {board.errors.length?'Partial or unavailable':'Response received'}</p>
+    {board.sources.map(s=><p key={s.source_id} className="text-xs text-slate-400">{s.provider} Â· retrieved {time(s.retrieved_at)} IST</p>)}
+    {board.errors.map((e,i)=><p key={i} className="text-amber-300">{e.code}: {e.message}</p>)}
+    <div className="flex gap-2">{['arrival','departure'].map(t=><button className={btn} key={t} onClick={()=>setTab(t)} aria-pressed={tab===t}>{t==='arrival'?'Arrivals':'Departures'}</button>)}</div>
+    <div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead><tr>{['Flight','From','To','Status','Scheduled IST','Estimated IST','Actual IST','Delay min','Gate','Terminal'].map(h=><th className="p-2" key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((r,i)=>{const o=r.operational_data;return <tr className="border-t border-slate-700" key={r.flight_id+'-'+i}>{[val(o.flight_number),val(o.origin_airport),val(o.destination_airport),val(o.status),time(o['scheduled_'+tab]),time(o['estimated_'+tab]),time(o['actual_'+tab]),val(o[tab+'_delay_minutes']),val(o[tab+'_gate']),val(o[tab+'_terminal'])].map((v,k)=><td className="p-2" key={k}>{v}</td>)}</tr>})}</tbody></table></div>{!rows.length&&<p>No reports returned for this direction.</p>}
+    <h3 className="font-semibold">Reported gate assignments</h3><p className="text-xs text-slate-400">Assignments do not establish occupation, availability or conflicts. Missing gates remain unknown.</p>
+    <div className="grid sm:grid-cols-3 gap-2">{gateRows.map((r,i)=><div key={i} className="border border-slate-700 rounded p-2"><b>{val(r.operational_data[r.direction+'_gate'])}</b> Â· {val(r.operational_data.flight_number)}<div>{r.direction} Â· terminal {val(r.operational_data[r.direction+'_terminal'])}</div><small>Occupancy unknown</small></div>)}</div>{!gateRows.length&&<p>No reported gate assignments.</p>}</>}
+    <h3 className="font-semibold">Runway reports</h3><p className="text-xs text-slate-400">Local manual reports, not official live runway occupancy or ATC clearance.</p>
+    {runways?.runways.map(r=><div key={r.code} className="border-t border-slate-700 p-2">{r.code} Â· {r.status} Â· Unverified Â· {val(r.reason)} {r.updated_at&&time(r.updated_at)}</div>)}
+  </section>;
+}

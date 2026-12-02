@@ -1,0 +1,43 @@
+# Python environments
+venv/
+.venv/
+.venv-*/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Generated delay-model data and artifacts
+data/
+models/
+
+# Legacy training workspaces
+ml_ojashwee/
+ml_ojashwee.zip
+Kamakshi_ml/
+Kamakshi_ml.zip
+kamakshi_work/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Frontend dependencies
+node_modules/
+dist/
+
+# Confidential credentials
+.env
+.env.*
+!.env.example
+
+# Databases
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Archives and backups
+*.zip
+*.bak
+*.log
+stabilization_backups/
